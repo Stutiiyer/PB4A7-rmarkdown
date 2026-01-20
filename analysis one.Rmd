@@ -1,0 +1,207 @@
+---
+title: "SDA analysis 1"
+author: "Stuti Iyer"
+date: "2026-01-10"
+output: html_document
+---
+
+installing packages needed
+```{r eval = FALSE}
+install.packages("supernova")
+install.packages("readr")
+install.packages("sjlabelled")
+install.packages("fastDummies")
+install.packages("mosaic")
+install.packages("rstatix")
+install.packages("Hmisc")
+install.packages("ggpubr")
+install.packages("car")
+```
+
+now the library need to be loaded 
+```{r loadlib, echo=T, results='hide', message=F, warning=F}
+library(mosaic)
+library(sjlabelled)
+library(fastDummies)
+library(supernova)
+library(readr)
+library(rstatix)
+library(Hmisc)
+library(ggpubr)
+library(car)
+```
+
+
+## data
+
+The data for this analysis needs to be loaded into teh R markdown, which will be done using the line of code below. 
+
+```{r cars}
+music <- read.csv("C:/Users/stuti/Desktop/LSE/PB4A7/PB4A7 r workshop/PB4A7-main/SDA/ANOVA/music_data.csv")
+music
+```
+
+## Descriptive stats
+
+Using the below code some basic descitpitve stats can be found, to also get an overall understanding of is there is infact a difference. 
+
+```{r pressure, echo=FALSE}
+favstats(productivity~ condition, data=music)
+```
+
+Using basic mathamatical functions of addition and subtraction, we can find out if there infact is a 
+```{r}
+202.9647-177.1442 #music choice vs music no choice 
+202.9647-174.4983	 #music choice vs no music 
+177.1442-174.4983	 #music no choice vs no music
+```
+#Dummy coding
+Based on this it can be seen that those who get to listen to music and have a choice in what they want to hear have a higher productivity level than those who have no choice but get to listen to music, and those who do not get to hear music. It can also be seen that those who get to listen to music even without any choice have a higher level of productivity than those who do not get to listen to music. Which shows that there might be an effect of music on productivity. 
+
+To better test this out we need to test this using ANOVA which can be done after we set up a linear model. However, before doing that we need to create dummy variables on which we can test this. In this case, no music will be the reference group, as that is the control group, whom the intervention was not conducted upon, and hence by comparing against this group teh effectiveness of the intervention can be found. Hence the control condition will be given the value of 0.  b1 the increment needed to find the music no choice mean from the no music mean, and b2 the increment needed to find the music choice mean from the no music mean. The difference between b1 and b2 gives the mean difference between music no choice and music choice. 
+```{r}
+music <- dummy_cols(music, select_columns = "condition") 
+music
+```
+
+
+#creating the linear model 
+
+```{r}
+music.model <- lm(productivity ~ 1 + condition_music_no_choice + condition_music_choice, data=music) 
+
+summary(music.model) 
+```
+The output above shows that b0 is the mean of the control group (no music), as shown in the favstats function. In addition, it can be seen that b1 is the mean difference that was found by hand between no music and music no choice, similarly b2 is the difference between the no music and music choice condition. 
+
+Based on the above output it can be see that the difference between no music and and music choice is statistically significant, with a t value of 3.901 and  a p value of 0.000145. In terms of the statistical significance between no music and music no choice there is no statistical significance, as the p value is 0.717419 which means p>0.05. 
+
+
+#Plotting the one way ANOVA 
+
+This difference can be plotted using a side by side box plot. 
+
+```{r}
+music %>%
+ggplot(aes(x= condition, y = productivity)) + 
+  geom_boxplot(width = 0.3, fill = "white") +
+  geom_jitter(aes(color = as.factor(condition), shape = as.factor(condition)), width = 0.1, size = 1) + 
+  xlab(NULL) +
+  ggtitle("Box-Plots for productivity in no music, music no choice, and music choice") +
+  theme_minimal(base_size = 8) +
+  theme(legend.title=element_blank())
+```
+
+# Equivalence to one-way ANOVA
+
+```{r}
+music.ANOVA <- aov(productivity ~ condition, data = music) # setting up the ANOVA requires the outcome variable and the explanatory variable separated by tilde (~).
+summary(music.ANOVA) 
+```
+```{r}
+coefficients(music.ANOVA)
+```
+Here the only difference music choice has become the reference group instead of the control (no music)
+
+#partitioning the variance 
+
+```{r}
+supernova(music.model)
+```
+
+# Post-hoc testing with Bonferroni adjustment
+
+```{r}
+pairwise.t.test(music$productivity, music$condition, p.adj="bonf") 
+```
+
+# Post-hoc testing with Tukey's HSD
+
+```{r}
+TukeyHSD(music.ANOVA)
+```
+
+# Assumption testing 
+In the below code two assumptions will be tested: 
+1) Equality of Variances
+
+Assuming residuals follow a normal distribution, it is now time to check whether the variances are equal across counties or not. The result will have an impact on whether we use the ANOVA or the Welch test.
+
+Since there already is a box plot here levens test will be used to test if there is equality of variance across conditions. 
+
+The null and alternative hypotheses for the Levene's test are:
+
+H0: variances are equal
+H1: at least one variance is different
+
+
+
+```{r}
+library(car)
+
+leveneTest(productivity ~ condition, data = music)
+```
+In this case since the p>1 we can conclude that there is equality of variance. If it was found that this assumption was not met then the welsh test would need to be conducted, however, since that is not the case here, it need not be conducted. 
+
+2) Normality of Residuals
+
+This will first be tested visually using a histogram and Q-Q plot 
+#Bar graphs 
+```{r}
+# histogram
+hist(music.ANOVA$residuals)
+
+# QQ-plot
+library(car)
+qqPlot(music.ANOVA$residuals)
+```
+Based on the histogram and teh Q-Q plot it can be seen that the data forms a bell-shaped curve, and the q-q plot establishes normality in the data. However, using the Shapiro-Wilk test this can be looked at more formally. 
+
+H0: data come from a normal distribution
+
+H1: data do not come from a normal distribution
+```{r}
+shapiro.test(music.ANOVA$residuals)
+
+```
+The shapiro-wilk test further confirms what the graphs showed, and hence the assumtion of normality of residuals is met. 
+
+# Visualisation
+visualizing results of ANOVA and post-hoc tests on the same plot (directly on the boxplots)
+
+```{r}
+x <- which(names(music) == "condition") # name of independent variable
+y <- which(
+  names(music) == "productivity" # name of outcome variable
+)
+method1 <- "anova" # overall test of main effect = anova 
+method2 <- "t.test" # test of specific comparisons = t test
+my_comparisons <- list(c("no_music", "music_no_choice"), c("music_no_choice", "music_choice"), c("music_choice", "no_music")) # comparisons for post-hoc tests
+## building the plot
+library(ggpubr)
+for (i in y) {
+  for (j in x) {
+    p <- ggboxplot(music,
+      x = colnames(music[j]), y = colnames(music[i]),
+      color = colnames(music[j]),
+      legend = "none",
+      palette = "npg",
+      add = "jitter"
+    )
+    print(
+      p + stat_compare_means(aes(label = paste0(..method.., ", p-value = ", ..p.format..)),
+        method = method1, label.y = max(music[, i], na.rm = TRUE)
+      )
+      + stat_compare_means(comparisons = my_comparisons, method = method2, label = "p.format") 
+    )
+  }
+}
+```
+
+# Effect size
+```{r}
+music %>%
+cohens_d(productivity ~ condition)
+```
+
+

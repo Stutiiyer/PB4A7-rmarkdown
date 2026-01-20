@@ -1,0 +1,202 @@
+---
+title: "analysis three"
+author: "Stuti Iyer"
+date: "2026-01-15"
+output:
+  html_document: default
+  pdf_document: default
+  word_document: default
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+##intsall package
+
+```{r cars}
+#install.packages("OpenMx")
+#install.packages("lavaan")
+#install.packages("semPlot")
+#install.packages("tidyverse")
+#install.packages("mice")
+#install.packages("MoEClust")
+#install.packages("mediation")
+#install.packages("Hmisc")
+#install.packages("performance")
+```
+
+## install library 
+
+```{r pressure, echo=FALSE}
+library("OpenMx")
+library("lavaan")
+library("semPlot")
+library("tidyverse")
+library("mice")
+library("MoEClust")
+library("performance")
+library("mediation")
+library("Hmisc")
+library("dplyr")
+library("mosaic")
+```
+
+effect of openess on subjective wellbeing 
+is it mediated through self-compassion 
+do a mediation analysis using multiple regression, but do this using path analysis in SEM 
+
+The theory - and this is important - is that opennes can impact subjective wellbeing but that the relationship is indirect. That is, it goes through a third variable. In this case, we think that openess impacts subjective wellbeing BECUASE of self compassion.
+
+Recall from last year that to test for mediation, we need to test 3 effects: (1) direct, (2) total, and (3) indirect. The latter, indirect effect, is the focal effect in mediation analysis because it quantifies the predictor’s effect on the outcome through the mechanism represented by the mediator. In other words, it is the product of the indirect regression coefficients that link the predictor with the outcome.
+
+First combine the data 
+```{r}
+college <- read.csv("C:/Users/stuti/Desktop/LSE/PB4A7/PB4A7 r workshop/PB4A7-main/SDA/Path Analysis/college.csv")
+college
+```
+
+
+```{r}
+
+college$meanopen <- rowMeans(college[, c("open1", "open2", "open3", "open4")])
+college$meansc <- rowMeans(college[, c("sc1", "sc2", "sc3", "sc4")])
+college$meanswb <- rowMeans(college[, c("swb1", "swb2", "swb3")])
+
+head(college[, c("meanopen", "meansc", "meanswb")])
+```
+```{r}
+favstats(~ meanopen, data = college)
+favstats(~ meansc, data = college)
+favstats(~ meanswb, data = college)
+```
+
+
+```{r}
+linear.model <- lm(meanswb ~ meanopen + meansc, data=college)  
+check_model(linear.model)
+linear.model
+```
+
+
+```{r}
+rcorr(as.matrix(college[,c("meanswb","meanopen", "meansc")], type="pearson"))
+```
+# Building path models in lavaan
+
+```{r}
+mediation.model <- "
+  y ~ x + m
+  m ~ x
+"
+```
+
+
+```{r}
+mediation.model <- "
+  meanswb ~ meanopen + meansc
+  meansc ~ meanopen
+"
+```
+
+```{r}
+mediation.fit <- sem(mediation.model, data=college)
+summary(mediation.fit, standardized = TRUE, fit.measures = TRUE, rsquare = TRUE)
+```
+#identiification of model 
+this is the same as what was done above, the only difference is that bootstrap
+
+```{r}
+med.model <- "
+# the c and b paths
+  meanswb ~ c * meanopen + b * meansc
+# the a path
+  meansc ~ a * meanopen
+# indirect and total effects
+ab := a*b
+total := ab+c
+"
+```
+
+
+```{r}
+just.model <- sem(med.model, data = college, se = "bootstrap", bootstrap = 5000)
+
+```
+
+
+
+```{r}
+summary(just.model, fit.measures=TRUE, standardized=TRUE, ci=TRUE)
+```
+
+
+
+```{r}
+parameterestimates(just.model, boot.ci.type = "perc", standardized = TRUE)
+```
+
+
+```{r}
+## linear model for a path
+model.a <- lm(meansc ~ 1 + meanopen, data=college)
+
+## linear model for b and c paths
+model.b <- lm(meanswb ~ 1 + meanopen + meansc, data = college)
+
+## mediation analysis using linear regression
+mediation <- mediate(model.a, model.b, treat="meanopen", mediator="meansc", boot=TRUE, sims=5000, boot.ci.type="perc", conf.level= 0.95) 
+summary(mediation)
+```
+
+```{r}
+semPaths(just.model, "par",
+             sizeMan = 15, sizeInt = 15, sizeLat = 15,
+             edge.label.cex=1.5,
+             fade=FALSE)
+```
+
+over-identified 
+
+```{r}
+med.model2 <- "
+# the b path
+  meanswb ~ b * meansc
+# the a path
+  meansc ~ a * meanopen
+# indirect effect
+ab := a*b
+"
+```
+
+
+```{r}
+over.model <- sem(med.model2, data = college, se = "bootstrap", bootstrap = 5000)
+```
+
+```{r}
+summary(over.model, fit.measures=TRUE, standardized=TRUE, ci=TRUE)
+```
+
+```{r}
+## covariance matrix for the data
+cov(as.matrix(college[,c("meanswb","meanopen", "meansc")]))
+
+## model implied covariance matrix
+fitted(over.model)
+```
+```{r}
+parameterestimates(over.model, boot.ci.type = "perc", standardized = TRUE)
+```
+
+```{r}
+lavInspect(over.model, what = "rsquare")
+```
+
+```{r}
+semPaths(over.model, "par",
+             sizeMan = 15, sizeInt = 15, sizeLat = 15,
+             edge.label.cex=1.5,
+             fade=FALSE)
+```
+

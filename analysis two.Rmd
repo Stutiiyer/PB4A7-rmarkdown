@@ -1,0 +1,263 @@
+---
+title: "Analysis two"
+author: "Stuti Iyer"
+date: "2026-01-13"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+## Instal packages 
+
+
+```{r eval=FALSE}
+install.packages("supernova")
+install.packages("readr")
+install.packages("tidyverse")
+install.packages("ggplot2")
+install.packages("lm.beta")
+install.packages("ggpubr")
+install.packages("mosaic")
+install.packages("Hmisc")
+install.packages("see")
+install.packages("performance")
+install.packages("car")
+install.packages("patchwork")
+```
+
+## Open library 
+
+```{r loadlib, echo=T, results='hide', message=F, warning=F}
+library(supernova)
+library(readr)
+library(tidyverse)
+library(ggplot2)
+library(lm.beta)
+library(ggpubr)
+library(mosaic)
+library(Hmisc)
+library("see")
+library("performance")
+library("car")
+library("patchwork")
+```
+
+The variables of interest are: 
+gov_support (outcome )
+neg_emotion (IV) 
+Control variables for when multiple regression will be run 
+age	
+gender
+egal	
+indv
+
+##First the file will be loaded 
+```{r}
+climate <- read_csv("C:/Users/stuti/Desktop/LSE/PB4A7/PB4A7 r workshop/PB4A7-main/SDA/Regression/climate_data.csv")
+climate
+```
+
+##Descriptive stats
+
+```{r}
+favstats(~gov_support, data=climate)
+favstats(~neg_emotion, data=climate)
+```
+
+
+Now we will test the overall histogram of both outcome and IV to look at variance 
+
+IV (neg_emotion)
+
+```{r}
+climate %>% 
+  ggplot(aes(x= neg_emotion)) +
+  geom_histogram(aes(y=..density..), binwidth=.4, colour="black", fill="white") + 
+  geom_density(adjust = 4, alpha = .2, fill = "antiquewhite3") +
+  geom_vline(aes(xintercept=mean(neg_emotion)), col="black", linetype="dashed", size=1) +
+  geom_vline(aes(xintercept=median(neg_emotion)), col="black", size=1) +
+  ylab("Density") +
+  xlab("Negative Emotion")+
+  ggtitle("Distribution of negative emotion towards climate") +
+  theme_minimal(base_size = 8) 
+```
+
+Outcome (gov_support)
+
+```{r}
+climate %>% 
+  ggplot(aes(x= gov_support)) +
+  geom_histogram(aes(y=..density..), binwidth=.4, colour="black", fill="white") + 
+  geom_density(adjust = 4, alpha = .2, fill = "antiquewhite3") +
+  geom_vline(aes(xintercept=mean(gov_support)), col="black", linetype="dashed", size=1) +
+  geom_vline(aes(xintercept=median(gov_support)), col="black", size=1) +
+  ylab("Density") +
+  xlab("gov support")+
+  ggtitle("Distribution of govt support in climate data") +
+  theme_minimal(base_size = 8) 
+```
+
+Now test the co-relation between the  two variables, using pearsons r, and loo for a p value to see if there in fact is  any co-relation 
+
+there are multiple ways to test this you can use the cov() function, the cor() function, or the rcorr() function. I will be using the rcorr() function as it will let me also look at the p value, and will give a standardized value. 
+
+```{r}
+rcorr(as.matrix(climate[,c("neg_emotion","gov_support")], type="pearson"))
+```
+
+```{r}
+climate_cov <- climate %>%
+  select(neg_emotion, gov_support)
+
+cov(climate_cov, method="pearson")
+cor(climate_cov)
+```
+
+The following is a scatter plot to look at the co-relation visually: 
+
+```{r}
+climate %>%
+ggplot(aes(x = neg_emotion, y = gov_support)) +
+    geom_point() +
+  theme_classic(base_size = 8)
+```
+
+```{r}
+climate %>%
+ggplot(aes(x = neg_emotion, y = gov_support)) + 
+    geom_point() + 
+    stat_smooth(method = "lm",
+        col = "red",
+        se = FALSE,
+        size = 1) + 
+  theme_classic(base_size = 8) 
+```
+
+
+
+Set up simple regression between Outcome (gov support) and IV negative emotion 
+Y is giv support
+b is negative emotion 
+
+to conduct the first part of the analysis, a simple linear regression will be conducted. 
+Yi = b0 + b1Xi + ei
+
+```{r}
+climate.model <- lm(gov_support ~ 1 + neg_emotion, data = climate)
+summary(climate.model)
+```
+
+
+standardized estimates 
+
+```{r}
+lm.beta(climate.model)
+```
+Patitioning the variance
+
+```{r}
+supernova(climate.model)
+```
+
+
+```{r}
+climate %>%
+ggplot(aes(x = neg_emotion, y = gov_support)) +
+    geom_point() +
+    stat_smooth(method = "lm",
+        col = "red",
+        se = FALSE,
+        size = 1) +
+  theme_classic(base_size = 8) +
+  stat_cor() + 
+  stat_regline_equation(label.y = 7) 
+```
+
+##Multiple regression
+
+In this equation two new variables will be added to the simple regression model. Individualism and egalitarianism will be added. 
+
+Hence first a correlation test needs to be run to see if there is in fact a co- relation. 
+
+```{r}
+
+rcorr(as.matrix(climate[,c("gov_support","neg_emotion", "egal", "indv")], type="pearson"))
+```
+Yi = b0 + b1X1i + b2X2i + b3X3i + ei
+b1 is neg_emotion 
+b2 is egal 
+b3 is indv
+y is gov_support
+
+```{r}
+multiple.model <- lm(gov_support~ 1 + neg_emotion + egal + indv, data= climate)
+summary(multiple.model)
+```
+```{r}
+climate$predicted <- predict(multiple.model)
+climate
+```
+
+```{r}
+climate$residuals <- resid(multiple.model)
+climate
+```
+
+```{r}
+supernova(multiple.model)
+```
+
+```{r}
+lm.beta(multiple.model)
+```
+
+
+Testing assumptions 
+```{r}
+# For climate.model
+png("climate_model_diagnostics.png", width = 1400, height = 1000, res = 150)
+check_model(climate.model)
+dev.off()
+
+# For multiple.model
+png("multiple_model_diagnostics.png", width = 1400, height = 1000, res = 150)
+check_model(multiple.model)
+dev.off()
+```
+
+
+
+```{r}
+# histogram
+hist(climate.model$residuals)
+
+# QQ-plot
+library(car)
+qqPlot(climate.model$residuals) 
+```
+
+
+```{r}
+plot(climate.model,which=1)
+```
+
+
+```{r}
+multiple.model1 <- lm(gov_support~ 1 + neg_emotion + egal + indv + gender + age, data= climate)
+summary(multiple.model1)
+```
+
+```{r}
+lm.beta(multiple.model1)
+```
+
+```{r}
+supernova(multiple.model1)
+```
+```{r}
+rcorr(as.matrix(climate[,c("gov_support","neg_emotion", "egal", "indv", "age", "gender")], type="pearson"))
+```
+
+

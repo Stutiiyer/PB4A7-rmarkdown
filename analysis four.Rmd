@@ -1,0 +1,211 @@
+---
+title: "analysis four"
+author: "Stuti Iyer"
+date: "2026-01-15"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+## install package 
+
+
+```{r cars}
+#install.packages("corpcor")
+#install.packages("GPArotation")
+#install.packages("psych")
+#install.packages("tidyverse")
+#install.packages("lavaan")
+#install.packages("semPlot")
+```
+
+##install library
+
+
+```{r pressure, echo=FALSE}
+library(corpcor)
+library(GPArotation)
+library(psych)
+library(tidyverse)
+library(lavaan)
+library(semPlot)
+```
+
+True score variance captures the real, meaningful differences between people on the construct you're trying to measure. For example, if you're measuring anxiety, true score variance reflects the fact that some people genuinely are more anxious than others. This is the signal you actually want.
+Error variance captures all the random noise and inconsistencies in your measurement that have nothing to do with the actual construct. This includes things like:
+
+Someone having a bad day and giving slightly different responses than they normally would
+Ambiguous question wording that people interpret differently each time
+Distractions during testing 
+Measurement tool imperfections
+
+The existence of clusters of large correlation coefficients between subsets of variables suggests that those variables could be measuring aspects of the same underlying dimension. These underlying dimensions are known as factors (or latent variables, same thing). 
+
+Generally, you will find that most variables have high loadings on the most important factor and small loadings on all other factors.
+
+```{r}
+academic <- read_csv("C:/Users/stuti/Desktop/LSE/PB4A7/PB4A7 r workshop/PB4A7-main/SDA/SEM/academic.csv")
+```
+check missing data 
+
+```{r}
+
+sum(is.na(academic))
+
+colSums(is.na(academic))
+
+colMeans(is.na(academic)) * 100
+```
+
+
+```{r}
+describe(academic[, c("per1", "per2", "per3", 
+                      "rum1", "rum2", "rum3", 
+                      "ex1", "ex2", "ex3", "ex4")])
+```
+
+
+# cfa model 
+
+```{r}
+cfa.model <- "
+perfectionism =~ per1 + per2 + per3
+rumination =~ rum1 + rum2 + rum3
+exhaustion =~ ex1 + ex2 + ex3 + ex4
+"
+
+```
+
+
+## Testing the CFA Model
+
+To run the analysis we pass the model specification and the data to the cfa() function. Again, just like last week:
+
+```{r}
+# Fit the model
+cfa.fit <- cfa(cfa.model, data = academic)
+summary(cfa.fit, fit.measures=TRUE, standardized=TRUE)
+```
+
+
+
+
+```{r}
+semPaths(cfa.fit, "std")
+```
+
+standardized factor loading tells us how much each factor loads onto a variable on a standardized scale from negative 1 to 1. This is a composite reliability score, the variable measures what is claims to measure. Error free variance, variance is explained by the latent variable. 
+
+```{r}
+# save standardised factor loadings in object s1
+s1 <- standardizedSolution(cfa.fit)
+
+# extract from s1 standardised estimates (est.std) form only parent conditional regard
+s1 <- s1$est.std[s1$lhs == "perfectionism"]
+
+# calculate the residual variances
+re <- 1 - s1^2
+
+# calculate the composite reliability
+sum(s1)^2 / (sum(s1)^2 + sum(re))
+```
+
+
+
+```{r}
+# save standardised factor loadings in object s1
+s2 <- standardizedSolution(cfa.fit)
+
+# extract from s1 standardised estimates (est.std) form only parent conditional regard
+s2 <- s2$est.std[s2$lhs == "rumination"]
+
+# calculate the residual variances
+re <- 1 - s2^2
+
+# calculate the composite reliability
+sum(s2)^2 / (sum(s2)^2 + sum(re))
+```
+
+
+```{r}
+# save standardised factor loadings in object s1
+s3 <- standardizedSolution(cfa.fit)
+
+# extract from s1 standardised estimates (est.std) form only parent conditional regard
+s3 <- s3$est.std[s3$lhs == "exhaustion"]
+
+# calculate the residual variances
+re <- 1 - s3^2
+
+# calculate the composite reliability
+sum(s3)^2 / (sum(s3)^2 + sum(re))
+```
+
+
+
+```{r}
+sem.model <- "
+# Measurement portion
+perfectionism =~ per1 + per2 + per3
+rumination =~ rum1 + rum2 + rum3
+exhaustion =~ ex1 + ex2 + ex3 + ex4
+
+# Structural portion (mediation paths)
+rumination ~ a*perfectionism
+exhaustion ~ b*rumination
+exhaustion ~ c*perfectionism + b*rumination #direct
+
+# Indirect effect
+indirect := a*b
+total := a*b + c
+"
+sem.fit <- sem(sem.model, data = academic, se = "bootstrap", bootstrap = 5000)
+
+summary(sem.fit, fit.measures = TRUE, standardized = TRUE)
+
+# Parameter estimates with bootstrap CI
+parameterestimates(sem.fit, boot.ci.type = "perc", standardized = TRUE)
+
+# R-squared
+lavInspect(sem.fit, what = "rsquare")
+
+```
+
+
+```{r}
+sem.model1 <- "
+# Measurement portion
+perfectionism =~ per1 + per2 + per3
+rumination =~ rum1 + rum2 + rum3
+exhaustion =~ ex1 + ex2 + ex3 + ex4
+
+# Structural portion (mediation paths)
+rumination ~ a*perfectionism
+exhaustion ~ b*rumination
+
+# Indirect effect
+indirect := a*b
+"
+sem.fit1 <- sem(sem.model1, data = academic, se = "bootstrap", bootstrap = 5000)
+
+summary(sem.fit1, fit.measures = TRUE, standardized = TRUE)
+
+# Parameter estimates with bootstrap CI
+parameterestimates(sem.fit1, boot.ci.type = "perc", standardized = TRUE)
+
+# R-squared
+lavInspect(sem.fit1, what = "rsquare")
+```
+
+
+
+```{r}
+semPaths(sem.fit, "std")
+```
+
+
+
+
+
